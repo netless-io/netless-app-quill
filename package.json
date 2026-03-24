@@ -1,6 +1,6 @@
 {
   "name": "@netless/app-quill",
-  "version": "0.0.1-fb.10",
+  "version": "0.0.1-fb.11",
   "description": "netless-app-quill",
   "author": "",
   "license": "MIT",
@@ -33,7 +33,7 @@
     "yjs": "^13.6.18"
   },
   "peerDependencies": {
-    "@netless/fastboard": "^0.3.16"
+    "@netless/window-manager": ">=1.0.12"
   },
   "devDependencies": {
     "@babel/cli": "^7.25.7",
@@ -47,6 +47,7 @@
     "@highlightjs/cdn-assets": "^11.10.0",
     "@hyrious/esbuild-dev": "^0.10.11",
     "@netless/fastboard": "^0.3.16",
+    "@netless/window-manager": "^1.0.12",
     "@types/katex": "^0.16.7",
     "@wopjs/disposable": "^0.1.8",
     "esbuild": "^0.21.5",

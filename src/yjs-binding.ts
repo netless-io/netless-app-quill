@@ -1,14 +1,15 @@
 // The bridge between netless app storage and Yjs.
 // For 1.0 implementation see https://github.com/netless-io/y.
 
-import type { NetlessApp } from '@netless/fastboard'
+import type { AppContext as WindowManagerAppContext } from '@netless/window-manager'
 import { disposableStore } from '@wopjs/disposable'
 import { ObservableV2 } from 'lib0/observable'
 
 import * as Y from "yjs";
 import { uint8ArrayToBase64, base64ToUint8Array } from "uint8array-extras";
 
-export type AppContext = Parameters<NetlessApp['setup']>[0]
+export type AppContext<TAttributes extends {} = any, TMagixEventPayloads = any, TAppOptions = any> =
+  WindowManagerAppContext<TAttributes, TMagixEventPayloads, TAppOptions>
 export type Storage = AppContext['storage']
 export type AnyDict = { [key in PropertyKey]: any }
 

@@ -139,7 +139,7 @@ The app comes with sensible defaults:
 
 ## Dependencies
 
-- **@netless/fastboard**: ^0.3.16 (peer dependency)
+- **@netless/window-manager**: >=1.0.12 (peer dependency)
 - **quill**: ^2.0.2
 - **quill-cursors**: ^4.0.3
 - **y-quill**: ^1.0.0

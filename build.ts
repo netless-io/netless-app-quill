@@ -4,8 +4,13 @@ import * as rollup from 'rollup'
 import * as esbuild from 'esbuild'
 import * as SASS from 'sass'
 import { babel } from '@rollup/plugin-babel';
-import { version, dependencies } from './package.json'
+import { version, dependencies, peerDependencies } from './package.json'
 import {nodeResolve} from '@rollup/plugin-node-resolve';
+
+const externals = [
+  ...Object.keys(dependencies ?? {}),
+  ...Object.keys(peerDependencies ?? {}),
+]
 
 const sass = (): esbuild.Plugin => ({
   name: 'inline-sass',
@@ -42,7 +47,7 @@ fs.rmSync('dist', { recursive: true, force: true })
 
 let bundle = await rollup.rollup({
   input: 'src/index.ts',
-  external: Object.keys(dependencies),
+  external: externals,
   plugins: [{
     name: 'esbuild',
     async load(id) {
@@ -59,7 +64,7 @@ let bundle = await rollup.rollup({
           __VERSION__: JSON.stringify(version)
         },
         legalComments: 'none',
-        external: Object.keys(dependencies)
+        external: externals
       })
       let code: any, map: any
       for (const { path, text } of outputFiles) {
@@ -99,7 +104,7 @@ let bundle_iife = await rollup.rollup({
           __VERSION__: JSON.stringify(version)
         },
         legalComments: 'none',
-        external: Object.keys(dependencies)
+        external: externals
       })
       let code: any, map: any
       for (const { path, text } of outputFiles) {

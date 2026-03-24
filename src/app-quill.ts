@@ -1,4 +1,4 @@
-import type { NetlessApp } from '@netless/fastboard'
+import type { NetlessApp } from '@netless/window-manager'
 
 import katex from 'katex'
 import { QuillEditor } from './QuillEditor'
@@ -38,8 +38,8 @@ export const NetlessAppQuill: NetlessApp<QuillAppAttributes, {}, QuillAppOptions
   kind: 'Quill',
   setup(context) {
     // quill need this
-    if (!globalThis.katex) {
-      globalThis.katex = katex
+    if (!(globalThis as any).katex) {
+      (globalThis as any).katex = katex
     }
 
     const editor = new QuillEditor(context)

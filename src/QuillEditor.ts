@@ -1,7 +1,3 @@
-import type IQuillRange from "quill-cursors/dist/quill-cursors/i-range";
-
-import type { RoomState } from "@netless/fastboard";
-
 import * as Y from "yjs";
 
 import Quill, { type QuillOptions } from "quill";
@@ -15,6 +11,11 @@ import styles from "./style.scss?inline";
 import { DEFAULT_OPTIONS } from "./const";
 
 export type Storage = AppContext['storage']
+type CursorRefreshState = Pick<ReturnType<AppContext["getDisplayer"]>["state"], "roomMembers">
+type IQuillRange = {
+  index: number;
+  length: number;
+}
 
 Quill.register("modules/cursors", QuillCursors);
 
@@ -422,7 +423,7 @@ function setup_sync_handlers({
 
   dispose.make(() => {
     const eventName = context.isReplay ? 'onPlayerStateChanged' : 'onRoomStateChanged'
-    const listener = (state: Partial<RoomState>) => {
+    const listener = (state: Partial<CursorRefreshState>) => {
       if (state.roomMembers) refreshCursors();
     }
     context.getDisplayer().callbacks.on(eventName, listener)
