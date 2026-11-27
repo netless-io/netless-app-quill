@@ -1,0 +1,73 @@
+import * as Y from "yjs";
+
+export interface DocumentPoint { x: number; y: number }
+export interface AnnotationRecord {
+  id: string;
+  /** Stable document point before any text-following translation. */
+  point: DocumentPoint;
+}
+/** Host bridge: Quill does not depend on a particular appliance implementation. */
+export interface AnnotationAdapter {
+  list(): AnnotationRecord[];
+  /** Absolute offset from the record's unanchored geometry; never incremental. */
+  place(id: string, offset: DocumentPoint, hidden: boolean): void;
+  destroy?(): void;
+}
+export interface TextAnchor {
+  start: object;
+  end: object;
+  origin: DocumentPoint;
+}
+export function createTextAnchor(text: Y.Text, index: number, origin: DocumentPoint): TextAnchor {
+  const start = Math.max(0, Math.min(index, Math.max(0, text.length - 1)));
+  return {
+    start: Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, start, 0)),
+    end: Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, start + 1, -1)),
+    origin,
+  };
+}
+export function resolveTextAnchor(doc: Y.Doc, text: Y.Text, anchor: TextAnchor) {
+  const start = Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(anchor.start), doc);
+  const end = Y.createAbsolutePositionFromRelativePosition(Y.createRelativePositionFromJSON(anchor.end), doc);
+  if (!start || !end || start.type !== text || end.type !== text) return null;
+  return { index: start.index, deleted: end.index <= start.index };
+}
+
+/** Anchors travel in the same Yjs update stream as the document (including snapshots). */
+export class TextAnnotations {
+  private anchors: Y.Map<TextAnchor>;
+  private placed = new Map<string, string>();
+  constructor(
+    private doc: Y.Doc,
+    private text: Y.Text,
+    private adapter: AnnotationAdapter,
+    private hitTest: (point: DocumentPoint) => number,
+    private bounds: (index: number) => DocumentPoint,
+  ) {
+    this.anchors = doc.getMap("quill-annotation-anchors-v1");
+  }
+  reconcile(canPublish: boolean) {
+    if (!canPublish) return;
+    for (const note of this.adapter.list()) {
+      let anchor = this.anchors.get(note.id);
+      if (!anchor) {
+        const index = this.hitTest(note.point);
+        anchor = createTextAnchor(this.text, index, this.bounds(index));
+        this.anchors.set(note.id, anchor);
+      }
+      const position = resolveTextAnchor(this.doc, this.text, anchor);
+      const hidden = !position || position.deleted;
+      const point = position ? this.bounds(position.index) : anchor.origin;
+      const offset = { x: point.x - anchor.origin.x, y: point.y - anchor.origin.y };
+      const signature = JSON.stringify([offset.x, offset.y, hidden]);
+      if (this.placed.get(note.id) !== signature) {
+        this.adapter.place(note.id, offset, hidden);
+        this.placed.set(note.id, signature);
+      }
+    }
+  }
+  getPositions() {
+    return Object.fromEntries([...this.anchors].map(([id, anchor]) => [id, resolveTextAnchor(this.doc, this.text, anchor)]));
+  }
+  destroy() { this.adapter.destroy?.(); this.placed.clear(); }
+}

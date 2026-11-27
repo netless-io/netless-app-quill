@@ -1,13 +1,32 @@
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>teaching-aids-plugin-demo</title>
+    <title>Quill 文档与白板批注</title>
   </head>
   <body>
-    <div id="whiteboard"></div>
-    <script type="module" src="/src/index.tsx"></script>
-    <div id="addBtn" style="position:absolute; width: 100px; height: 30px; z-index: 999;">添加quill</div>
+    <form id="join-form">
+      <label>App Identifier <input id="appid" required autocomplete="off" /></label>
+      <label>Room UUID <input id="uuid" autocomplete="off" /></label>
+      <label>Room Token <input id="token" type="password" autocomplete="off" /></label>
+      <label>Region <select id="region"><option>cn-hz</option><option>us-sv</option><option>sg</option><option>in-mum</option><option>gb-lon</option></select></label>
+      <label>权限 <select id="role"><option value="writer">可写</option><option value="reader">只读</option></select></label>
+      <button type="submit">加入房间</button>
+      <button id="demo-room" type="button">创建测试房间</button>
+    </form>
+    <nav id="tools" hidden>
+      <button id="add-quill">新建文档</button>
+      <button id="add-legacy">创建纯文档测试实例</button>
+      <button id="sample">填入长文档</button>
+      <button data-tool="clicker">文档</button><button data-tool="selector">选择</button>
+      <button data-tool="pencil">铅笔</button><button data-tool="rectangle">矩形</button>
+      <button data-tool="eraser">橡皮</button><button data-tool="hand">抓手</button>
+      <button id="rejoin">重新入房</button>
+      <button id="disconnect">离开</button>
+    </nav>
+    <output id="status" role="status">填写配置加入房间，或创建独立测试房间。</output>
+    <main id="whiteboard"></main>
+    <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

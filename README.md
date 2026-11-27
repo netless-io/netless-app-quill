@@ -2,6 +2,15 @@
 
 A collaborative rich text editor app for Netless Whiteboard, built with Quill.js and Y.js for real-time collaboration.
 
+## 文档批注与严格视口同步
+
+支持工具栏悬浮 pencil/clicker 切换、App WhiteboardView、跨尺寸共同可见区域、滚动与 camera 联动及 Yjs 文字锚定批注。没有 scenePath 的历史实例保持纯文档编辑，不显示批注按钮。使用和边界说明见 [实现与 example 指南](docs/annotation-viewport.md)。
+
+```sh
+pnpm install
+pnpm example  # http://127.0.0.1:3038
+```
+
 ## Features
 
 - **Real-time Collaboration**: Multiple users can edit the same document simultaneously
@@ -28,7 +37,7 @@ pnpm add @netless/app-quill
 ### Basic Usage
 
 ```typescript
-import { NetlessAppQuill } from '@netless/app-quill';
+import { NetlessAppQuill, quillSceneOptions } from '@netless/app-quill';
 import { WindowManager } from '@netless/window-manager';
 
 // Register the app
@@ -52,7 +61,9 @@ await WindowManager.register({
 // Add a new Quill app instance
 manager.addApp({
   kind: 'Quill',
+  options: quillSceneOptions(crypto.randomUUID()),
   attributes: {
+    layout: { width: 1200, height: 800 },
     placeholder: 'Start typing...'
   }
 });

@@ -1,0 +1,12 @@
+html, body { height: 100%; margin: 0; font: 13px Arial, sans-serif; color: #23304b; }
+body { display: flex; flex-direction: column; background: #f1f4fa; }
+#join-form { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px; align-items: end; }
+label { display: flex; flex-direction: column; gap: 4px; }
+input { width: 180px; }
+input, select, button { font: inherit; padding: 6px 8px; border: 1px solid #bec8db; border-radius: 5px; background: white; }
+button { cursor: pointer; }
+button:disabled { cursor: default; opacity: .5; }
+nav { padding: 8px 12px; display: flex; flex-wrap: wrap; gap: 6px; }
+[hidden] { display: none !important; }
+output { display: block; padding: 6px 12px; }
+#whiteboard { flex: 1; min-height: 200px; position: relative; background: white; }

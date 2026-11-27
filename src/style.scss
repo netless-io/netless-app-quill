@@ -1,4 +1,5 @@
 @import "quill/dist/quill.snow.css";
+@import "@fontsource/noto-sans-sc/400.css";
 @import "katex/dist/katex.min.css";
 @import "@highlightjs/cdn-assets/styles/github.min.css";
 
@@ -18,16 +19,79 @@
 // So, we can set the font-size of parent element to 16px, making H1 32px.
 .netless-app-quill-editor {
   font-size: 16px;
+  height: 100%;
+  .ql-editor {
+    font-family: "Noto Sans SC", sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    padding: 24px 40px;
+    scrollbar-width: none;
+    overflow-y: scroll;
+    overflow-x: hidden;
+    &::-webkit-scrollbar { display: none; }
+    img, video { max-width: 100%; }
+  }
 }
 
 .netless-app-quill-container {
   flex: 1;
 }
 
-.ql-container.ql-snow {
+.netless-app-quill-container .ql-container.ql-snow {
   border: 0;
 }
-.ql-toolbar.ql-snow {
+.netless-app-quill-container .ql-toolbar.ql-snow {
   border: 0;
   border-bottom: 1px solid #eeeef7;
+  position: relative;
+  flex: 0 0 auto;
+  padding-right: 46px;
+  background: #fff;
+  z-index: 10;
 }
+
+.netless-app-quill-viewport {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-right: 20px;
+  box-sizing: border-box;
+  overflow: hidden;
+  background: #e9ebf0;
+}
+.netless-app-quill-stage { position: relative; flex: none; background: white; overflow: hidden; }
+.netless-app-quill-paper { position: absolute; inset: 0; transform-origin: top left; }
+.netless-app-quill-overlay { position: absolute; inset: 0; z-index: 2; background: transparent; }
+.netless-app-quill-container button.netless-app-quill-mode {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  background: #e9efff;
+  z-index: 20;
+  svg { width: 22px; height: 22px; fill: none; stroke: #2456b8; stroke-width: 1.8; }
+  &:disabled { opacity: .4; cursor: default; }
+  &[hidden] { display: none; }
+}
+.netless-app-quill-scroll {
+  position: absolute;
+  right: 2px;
+  top: 5%;
+  height: 90%;
+  width: 16px;
+  margin: 0;
+  writing-mode: vertical-lr;
+  direction: ltr;
+  accent-color: #426dda;
+}
+
+// SDK descendants may explicitly set pointer-events:auto. Pass through the whole layer.
+.netless-app-quill-overlay[data-interactive="false"],
+.netless-app-quill-overlay[data-interactive="false"] * { pointer-events: none !important; }
