@@ -2,6 +2,8 @@
 
 需要白板批注的新实例使用独立的 scenePath 创建；`scenePath` 让 WindowManager 创建 View，Quill 内部还会显式 `mountView`。没有 scenePath 的历史实例保持纯文档模式，不显示悬浮 pencil，也不自动补场景或重新入房。本示例固定使用 `white-web-sdk@2.16.63`（2026-11-27 查询 npm 最新稳定版）、`@netless/window-manager@1.0.25`、`@netless/appliance-plugin@1.1.45`，三者由根目录统一安装，不再引入 fastboard。
 
+上述固定版本均为开发依赖，供 example 和类型检查使用，不进入 Quill 库的运行时依赖或 bundle。三个宿主包同时声明为可选 peer，由接入方提供；库只接收宿主传入的 AppContext，WindowManager 仅有类型导入，SDK / Appliance 由宿主初始化。构建和 npm 安装边界见 [包验证说明](package-boundary.md)。
+
 ## 启动 example
 
 ```sh

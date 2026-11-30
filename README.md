@@ -150,12 +150,27 @@ The app comes with sensible defaults:
 
 ## Dependencies
 
-- **@netless/window-manager**: >=1.0.12 (peer dependency)
+- **@netless/window-manager**: >=1.0.12 (optional peer for host/type compatibility; no runtime import)
+- **white-web-sdk**: ^2.16.63 (optional host peer; no runtime import)
+- **@netless/appliance-plugin**: ^1.1.45 (optional host peer; no runtime import)
 - **quill**: ^2.0.2
 - **quill-cursors**: ^4.0.3
 - **y-quill**: ^1.0.0
 - **yjs**: ^13.6.18
 - **katex**: ^0.16.11
+- **@wopjs/disposable**: ^0.1.8
+- **lib0**: ^0.2.97
+
+The pinned `white-web-sdk`, `@netless/appliance-plugin`, and `@netless/window-manager`
+development dependencies support the example and type checking. They are not runtime
+dependencies of this package. The host supplies the AppContext and initializes the
+SDK/plugins; Quill imports WindowManager types only. All three are optional peers,
+so installing Quill alone does not cause npm to install these host packages.
+
+All library formats (ESM, CJS, IIFE and derived ES5) exclude these host packages.
+The build rejects runtime imports of them, including subpaths and transitive imports.
+The example has its own Vite entry and intentionally bundles its host dependencies.
+See [dependency and package validation](docs/package-boundary.md).
 
 ## Development
 
