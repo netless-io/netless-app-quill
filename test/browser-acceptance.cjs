@@ -66,6 +66,7 @@ async (page) => {
     const peers=page.context().pages().filter(p=>p!==page);
     const clients=[page,...peers];
     let states=await Promise.all(clients.map(read));
+    const app = p => p.locator(`[data-quill-app-id="${states[0].id}"]`);
     check('three clients restore the same document',states.every(s=>s.id===states[0].id&&s.text===states[0].text),states.map(s=>({id:s.id,length:s.length})));
     check('reader stays read-only',states[2].enabled===false,states[2].enabled);
     await scroll(320);
@@ -79,7 +80,7 @@ async (page) => {
     check('both writable clients can edit',states[0].enabled&&states[1].enabled);
     check('no explicit viewport takeover button remains',await page.locator('.netless-app-quill-control').count()===0);
     // The second writable client can use the real scroll control immediately.
-    const secondScroll=peers[0].locator('.netless-app-quill-scroll');
+    const secondScroll=app(peers[0]).locator('.netless-app-quill-scroll');
     const secondMax=Number(await secondScroll.getAttribute('max'));
     await secondScroll.focus();
     await secondScroll.press('End');
@@ -93,8 +94,8 @@ async (page) => {
     check('first writable client can immediately scroll again',Math.abs((await read(page)).viewport.y-320)<1);
     const reader=peers[1],readerBefore=await read(reader);
     const readerStorage=await reader.evaluate(()=>JSON.stringify(window.quillExample.current().viewport.storage.state));
-    check('reader cannot use the floating tool or scroll control',await reader.locator('.netless-app-quill-mode').isDisabled()&&await reader.locator('.netless-app-quill-scroll').isDisabled());
-    const readerBox=await reader.locator('.ql-editor').boundingBox();
+    check('reader cannot use the floating tool or scroll control',await app(reader).locator('.netless-app-quill-mode').isDisabled()&&await app(reader).locator('.netless-app-quill-scroll').isDisabled());
+    const readerBox=await app(reader).locator('.ql-editor').boundingBox();
     await reader.mouse.move(readerBox.x+80,readerBox.y+80);
     await reader.mouse.wheel(0,350);
     await reader.mouse.click(readerBox.x+80,readerBox.y+80);
@@ -104,8 +105,18 @@ async (page) => {
     check('reader wheel and keyboard input cannot change content or shared viewport',
       readerAfter.text===readerBefore.text&&readerAfter.viewport.y===readerBefore.viewport.y&&readerAfter.scroll===readerBefore.scroll&&
       readerStorage===await reader.evaluate(()=>JSON.stringify(window.quillExample.current().viewport.storage.state)));
+    const secondToggle=app(peers[0]).locator('.netless-app-quill-mode');
+    await secondToggle.click();
+    await peers[0].waitForFunction(()=>window.quillExample.current().viewport.annotationReady);
+    await app(peers[0]).locator('.netless-app-quill-overlay').click({position:{x:80,y:80}});
+    check('clicker leaves the other writer in control of the shared viewport',
+      await page.evaluate(()=>window.quillExample.current().viewport.ownsViewport) &&
+      await peers[0].evaluate(()=>!window.quillExample.current().viewport.ownsViewport));
+    await secondToggle.click();
+    await page.getByRole('button',{name:'铅笔',exact:true}).click();
     await page.locator(`[data-quill-app-id="${(await read(page)).id}"] .netless-app-quill-mode`).click();
     await page.waitForFunction(()=>{const q=window.quillExample.current();return q.viewport.drawing && q.viewport.annotationReady;});
+    check('annotation mode is local to one client',await peers[0].evaluate(()=>window.quillExample.current().editor.isEnabled()));
     const r=await page.locator(`[data-quill-app-id="${(await read(page)).id}"] .netless-app-quill-overlay`).boundingBox();
     const scale=(await read(page)).scale;
     await page.mouse.move(r.x+100*scale,r.y+140*scale); await page.mouse.down();
@@ -138,13 +149,13 @@ async (page) => {
     await page.setViewportSize({width:1100,height:800});
     await page.waitForTimeout(500);
     check('resize does not change annotation anchors',Math.abs((await redInk(page)).y-ink[0].y)<2,await redInk(page));
-    // External toolbar tools drive the in-app button and routing too.
+    // Room tool changes keep the document's input mode.
     await page.getByRole('button',{name:'矩形',exact:true}).click();
-    await page.waitForFunction(()=>window.quillExample.current().viewport.drawing && window.quillExample.current().viewport.annotationReady);
-    check('external shape tool activates annotation layer',!(await read(page)).enabled);
+    await page.waitForFunction(()=>window.quillExample.current().viewport.tool==='rectangle');
+    check('external shape tool leaves the editor enabled',(await read(page)).enabled);
     await page.getByRole('button',{name:'选择',exact:true}).click();
-    await page.waitForFunction(()=>window.quillExample.current().editor.isEnabled());
-    check('selector returns input to Quill',(await read(page)).enabled);
+    await page.waitForFunction(()=>window.quillExample.current().viewport.tool==='selector');
+    check('selector preserves the local editing mode',(await read(page)).enabled);
     // A camera operation goes through the same document viewport controller.
     await page.evaluate(()=>window.quillExample.current().context.getView().moveCamera({centerY:900,animationMode:'immediately'}));
     await peers[1].waitForFunction(()=>Math.abs(window.quillExample.current().viewport.snapshot.y-500)<1);
@@ -184,9 +195,9 @@ async (page) => {
     await page.mouse.click(box.x+60,box.y+45);
     const beforeTyping=(await read(page)).length;
     await page.keyboard.type('editing');
-    check('clicker/selector passes actual keyboard input to Quill',(await read(page)).length===beforeTyping+7);
+    check('edit mode passes actual keyboard input to Quill while selector is selected',(await read(page)).length===beforeTyping+7);
     for(const peer of peers) await peer.waitForFunction(length=>window.quillExample.current().editor.getLength()===length,beforeTyping+7);
-    const secondBox=await peers[0].locator('.ql-editor').boundingBox();
+    const secondBox=await app(peers[0]).locator('.ql-editor').boundingBox();
     await peers[0].mouse.click(secondBox.x+50,secondBox.y+40);
     const secondBefore=(await read(peers[0])).length;
     await peers[0].keyboard.type('writer2');
@@ -195,9 +206,10 @@ async (page) => {
     await peers[1].waitForFunction(length=>window.quillExample.current().editor.getLength()===length,secondBefore+7);
     check('second writable client types directly and synchronizes the document',
       (await Promise.all(clients.map(read))).every(s=>s.length===secondBefore+7));
-    await peers[0].locator('.netless-app-quill-mode').click();
+    await peers[0].getByRole('button',{name:'铅笔',exact:true}).click();
+    await secondToggle.click();
     await peers[0].waitForFunction(()=>{const v=window.quillExample.current().viewport;return v.drawing&&v.annotationReady;});
-    const secondOverlay=await peers[0].locator('.netless-app-quill-overlay').boundingBox(),secondScale=(await read(peers[0])).scale;
+    const secondOverlay=await app(peers[0]).locator('.netless-app-quill-overlay').boundingBox(),secondScale=(await read(peers[0])).scale;
     const previousAnchors=(await read(peers[0])).anchorCount;
     await peers[0].mouse.move(secondOverlay.x+120*secondScale,secondOverlay.y+120*secondScale);
     await peers[0].mouse.down();
@@ -209,7 +221,7 @@ async (page) => {
       await page.waitForTimeout(250);ink=await Promise.all(clients.map(redInk));
     }
     check('second writable client draws immediately and reader receives actual ink',ink.every(p=>p.count>50),ink);
-    await peers[0].locator('.netless-app-quill-mode').click();
+    await secondToggle.click();
     // Existing Room writableChange remains the only runtime permission switch.
     await peers[0].evaluate(()=>window.quillExample.room.setWritable(false));
     await peers[0].waitForFunction(()=>!window.quillExample.current().editor.isEnabled()&&window.quillExample.current().viewport.$scroll.disabled);
@@ -221,7 +233,7 @@ async (page) => {
     await peers[0].waitForTimeout(300);
     const denied=await read(peers[0]);
     check('Room writableChange to read-only disables editing drawing and scrolling',
-      denied.text===demoted.text&&denied.viewport.y===demoted.viewport.y&&await peers[0].locator('.netless-app-quill-mode').isDisabled());
+      denied.text===demoted.text&&denied.viewport.y===demoted.viewport.y&&await secondToggle.isDisabled());
     await peers[0].evaluate(()=>window.quillExample.room.setWritable(true));
     await peers[0].waitForFunction(()=>window.quillExample.current().editor.isEnabled()&&!window.quillExample.current().viewport.$scroll.disabled);
     await peers[0].evaluate(()=>window.quillExample.current().viewport.scrollTo(700));

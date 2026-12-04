@@ -8,6 +8,7 @@ async(page) => {
     await page.evaluate(()=>{const q=window.quillExample.current();q.editor.setText(Array.from({length:60},(_,i)=>`工具测试第 ${i+1} 行：正文应保持固定排版。\n`).join(''),'user');q.viewport.scrollTo(0);});
     const before=await noteCount();
     await page.getByRole('button',{name:'矩形',exact:true}).click();
+    await page.getByRole('button',{name:'切换到白板批注'}).click();
     await page.waitForFunction(()=>{const q=window.quillExample.current();return q.viewport.drawing&&q.viewport.annotationReady;});
     const q=await current(),r=await page.locator(`[data-quill-app-id="${q.id}"] .netless-app-quill-overlay`).boundingBox();
     await page.mouse.move(r.x+250*q.scale,r.y+200*q.scale);await page.mouse.down();await page.mouse.move(r.x+400*q.scale,r.y+280*q.scale,{steps:20});await page.mouse.up();
@@ -25,7 +26,7 @@ async(page) => {
     const hand=await current();
     check('hand pan routes through the same scroll controller',Math.abs(hand.y-wheel.y-60)<2,{before:wheel.y,after:hand.y});
     check('hand pan adds no accidental ink',await noteCount()===notes);
-    await page.getByRole('button',{name:'文档',exact:true}).click();
+    await page.getByRole('button',{name:'切换到文档编辑'}).click();
     await page.evaluate(()=>window.quillExample.current().viewport.scrollTo(0));
     for(const [width,height] of [[1100,800],[800,1000]]) {
       await page.setViewportSize({width,height});

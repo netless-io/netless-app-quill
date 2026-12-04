@@ -40,12 +40,12 @@ await manager.addApp({
 
 完整的 SDK 初始化、`useMultiViews`、InvisiblePlugin、WindowManager 挂载、Appliance worker 初始化顺序见 `example/src/main.ts`。重新入房还原的实例可能在 Appliance 就绪前完成 setup，宿主此时须在插件就绪后调用实例的 `attachAnnotationAdapter()`；example 已处理该时序。
 
-宿主自己的工具栏直接调用 `room.setMemberState({ currentApplianceName: "pencil" })`。Quill 监听 Room 状态变化，在已有 View 的实例中切换 DOM 事件路由；悬浮按钮也只切换 MemberState。没有 View 的实例不进入绘图模式，即使 Room 教具已切到 pencil，也继续按权限编辑正文。整个过程不自动重新入房、不创建 View、不修改历史实例配置。
+宿主工具栏通过 `room.setMemberState({ currentApplianceName: "pencil" })` 选择白板教具。右上角按钮为当前客户端的 Quill 实例切换输入模式，默认是文档编辑。宿主在实例的 `ready` 完成后也可调用 `instance.viewport.setInputMode("edit")` 或 `instance.viewport.setInputMode("annotation")`。批注模式需要已有 View 和写权限。
 
 ## 坐标与输入约定
 
 - 所有端使用相同的逻辑文档宽度、行高、内边距和随包提供的 Noto Sans SC 字体。物理窗口只改变 fit scale，留白补齐比例，因此不同窗口仍显示同一顶部、底部和行布局。自定义字体、样式或嵌入资源也必须在所有端一致。
-- Toolbar 留在视口外。右上角悬浮按钮调用 `room.setMemberState` 切换 pencil/clicker；图标由实际 MemberState 驱动，外部工具栏切换同样生效。clicker/selector 将整个 View 子树的事件穿透给 Quill；其他绘图工具由 View 接收输入，Quill 暂停本地编辑。
+- Toolbar 留在视口外。文档编辑模式下，批注继续显示，指针穿过整层 View 进入正文。白板批注模式下，View 接收指针并按当前教具处理，Quill 暂停本地编辑。`clicker` 处理白板指针，`selector` 选取批注对象。
 - 编辑 DOM 按 fit scale 缩放；Canvas 保持实际 CSS 尺寸。Camera 为 `{centerX: W/2, centerY: scrollY+H/2, scale: fitScale}`，Canvas 不重复缩放。
 - 纵向滚动条、滚轮、抓手和 View camera 移动都经过同一视口控制器。为保证各端显示相同文档区域，独立水平移动和缩放受限；调整宿主窗口大小只改变 fit scale。
 - 视口状态写入独立 Storage，最多约 10 次/秒。多个可写端交互时，自动使用最近交互端的位置；不增加用户权限或接管步骤。内部仍使用 control 字段和独立 position key，隔离迟到的旧位置并避免多端重复发布批注位移。晚加入和重新入房先恢复文档和最新位置，不把暂时不足的 scrollHeight 回写成新位置。只读端的滚轮、滚动控件和输入不改变共享位置或正文。

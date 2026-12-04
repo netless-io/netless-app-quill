@@ -6,6 +6,8 @@ import { cameraViewport, fitScale, controlledViewport, controlPositionKey, sessi
 const PENCIL = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m16 3 5 5-12 12-6 1 1-6L16 3Zm-11 13 3 3M14 5l5 5"/></svg>';
 const DOCUMENT = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H5v18h14V8l-5-5Zm0 0v6h5M8 13h8M8 17h6"/></svg>';
 
+export type QuillInputMode = "edit" | "annotation";
+
 export class DocumentViewport {
   readonly session = sessionId();
   readonly storage;
@@ -17,13 +19,13 @@ export class DocumentViewport {
   readonly $scroll = document.createElement("input");
   snapshot: ViewportSnapshot;
   scale = 1;
-  drawing = false;
+  private mode: QuillInputMode = "edit";
   private dead = false;
   private timer = 0;
   private disposers: (() => void)[] = [];
   private resize: ResizeObserver;
   private pending = false;
-  private toolSignature = "";
+  private inputSignature = "";
   private drag?: { y: number; scroll: number };
 
   constructor(readonly context: AppContext, readonly editor: Quill, container: HTMLElement, toolbar: HTMLElement) {
@@ -70,7 +72,7 @@ export class DocumentViewport {
       this.disposers.push(() => view.callbacks.off("onCameraUpdated", cameraChanged));
     }
 
-    this.on(this.$toggle, "click", () => this.toggleTool());
+    this.on(this.$toggle, "click", () => this.setInputMode(this.drawing ? "edit" : "annotation"));
     this.on(this.$scroll, "input", () => this.scrollTo(Number(this.$scroll.value)));
     this.on(editor.root, "scroll", () => {
       if (Math.abs(editor.root.scrollTop - this.snapshot.y) < 0.5) return;
@@ -87,6 +89,7 @@ export class DocumentViewport {
       if (!this.context.getIsWritable() || !this.annotationReady) {
         event.preventDefault(); event.stopImmediatePropagation(); return;
       }
+      if (this.tool === "clicker") return;
       this.beginInteraction();
       if (this.tool !== "hand") return;
       event.preventDefault(); event.stopImmediatePropagation();
@@ -147,6 +150,8 @@ export class DocumentViewport {
     return !!this.context.getView() && ((this.context.getAppOptions() as QuillAppOptions)?.isAnnotationReady?.(this.context) ?? true);
   }
   get tool(): string { return this.context.getRoom()?.state.memberState.currentApplianceName || "clicker"; }
+  get inputMode(): QuillInputMode { return this.mode; }
+  get drawing(): boolean { return this.mode === "annotation"; }
   private beginInteraction() {
     if (!this.context.getIsWritable()) return false;
     if (this.ownsViewport) return true;
@@ -158,34 +163,37 @@ export class DocumentViewport {
     this.updateTool();
     return true;
   }
-  private toggleTool() {
-    if (!this.context.getIsWritable() || !this.context.getView()) return;
-    try {
-      this.context.getRoom()?.setMemberState({ currentApplianceName: this.drawing ? "clicker" : "pencil" } as any);
-    } catch (error) {
-      console.error("[Quill] tool change failed", error);
-    }
+  /** Select this instance's input target independently of the room appliance. */
+  setInputMode(mode: QuillInputMode): boolean {
+    if (mode === "annotation" && (!this.context.getIsWritable() || !this.context.getView())) return false;
+    if (this.mode === mode) return true;
+    this.mode = mode;
+    if (mode === "annotation" && this.editor.hasFocus()) this.editor.blur();
     this.updateTool();
+    return true;
   }
   updateTool() {
     const writable = this.context.getIsWritable();
     const hasView = !!this.context.getView();
-    this.drawing = hasView && !["clicker", "selector"].includes(this.tool);
-    const signature = `${writable}:${this.tool}:${this.annotationReady}:${hasView}`;
-    if (signature === this.toolSignature) return;
-    this.toolSignature = signature;
-    this.editor.enable(writable && !this.drawing);
-    this.$overlay.dataset.interactive = String(writable && this.drawing);
-    this.$overlay.style.pointerEvents = writable && this.drawing ? "auto" : "none";
+    const ready = this.annotationReady;
+    const signature = `${writable}:${this.mode}:${ready}:${hasView}`;
+    if (signature === this.inputSignature) return;
+    this.inputSignature = signature;
+    const annotation = hasView && this.drawing;
+    const interactive = writable && annotation;
+    this.editor.enable(writable && !annotation);
+    this.$overlay.dataset.interactive = String(interactive);
+    this.$overlay.style.pointerEvents = interactive ? "auto" : "none";
     this.$toggle.hidden = !hasView;
     this.$toggle.disabled = !writable || !hasView;
-    this.$toggle.innerHTML = this.drawing ? DOCUMENT : PENCIL;
-    const title = this.drawing ? "切换到文档编辑" : "切换到白板批注";
-    this.$toggle.setAttribute("aria-busy", String(this.drawing && !this.annotationReady));
-    this.$overlay.style.cursor = this.drawing && !this.annotationReady ? "wait" : "";
-    this.$toggle.title = this.drawing && !this.annotationReady ? "批注层准备中" : title;
+    this.$toggle.innerHTML = annotation ? DOCUMENT : PENCIL;
+    const title = annotation ? "切换到文档编辑" : "切换到白板批注";
+    const preparing = interactive && !ready;
+    this.$toggle.setAttribute("aria-busy", String(preparing));
+    this.$overlay.style.cursor = preparing ? "wait" : "";
+    this.$toggle.title = preparing ? "批注层准备中" : title;
     this.$toggle.setAttribute("aria-label", title);
-    this.$toggle.setAttribute("aria-pressed", String(this.drawing));
+    this.$toggle.setAttribute("aria-pressed", String(annotation));
     this.$scroll.disabled = !writable;
   }
   scrollTo(y: number) {
