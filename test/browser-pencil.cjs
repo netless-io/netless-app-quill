@@ -70,7 +70,9 @@ async (page) => {
       const sendCursorEvent = worker.sendCursorEvent;
       window.__quillClickerInputs = { viewIds: [], controller: viewport.storage.state.control };
       worker.sendCursorEvent = function (point, viewId) {
-        if (point.every(Number.isFinite)) window.__quillClickerInputs.viewIds.push(viewId);
+        if (Array.isArray(point) && point.length === 2 && point.every(Number.isFinite)) {
+          window.__quillClickerInputs.viewIds.push(viewId);
+        }
         return sendCursorEvent.call(this, point, viewId);
       };
       window.__quillRestoreCursorProbe = () => { worker.sendCursorEvent = sendCursorEvent; };

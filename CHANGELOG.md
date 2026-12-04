@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.0
+
+- Each Quill window starts in document editing mode. Its top-right button toggles the input target between the document and its annotation view for the current client.
+- In annotation mode, the active whiteboard tool handles input on the Quill view. `clicker` routes pointer input to the view, and `selector` selects whiteboard objects in that view.
+- **Migration from 1.0.0**. Hosts that entered annotation mode by selecting a drawing tool with `room.setMemberState()` must now activate annotation mode as well. Use the top-right button or await `instance.ready` and call `instance.viewport.setInputMode("annotation")`. Call `setInputMode("edit")` to restore document input. Continue using `room.setMemberState()` to select the whiteboard tool.
+
 ## 1.0.0 — 2026-11-30
 
 - Support whiteboard annotations on Quill documents created with a unique scenePath, with a floating pencil/document switch and host tool synchronization.

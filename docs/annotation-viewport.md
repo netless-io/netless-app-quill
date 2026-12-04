@@ -42,6 +42,8 @@ await manager.addApp({
 
 宿主工具栏通过 `room.setMemberState({ currentApplianceName: "pencil" })` 选择白板教具。右上角按钮为当前客户端的 Quill 实例切换输入模式，默认是文档编辑。宿主在实例的 `ready` 完成后也可调用 `instance.viewport.setInputMode("edit")` 或 `instance.viewport.setInputMode("annotation")`。批注模式需要已有 View 和写权限。
 
+Quill App 根据输入模式和 AppContext 写权限管理编辑器使能。宿主通过 `setInputMode()` 切换输入目标，并通过房间的写权限 API 控制可写状态。
+
 ## 坐标与输入约定
 
 - 所有端使用相同的逻辑文档宽度、行高、内边距和随包提供的 Noto Sans SC 字体。物理窗口只改变 fit scale，留白补齐比例，因此不同窗口仍显示同一顶部、底部和行布局。自定义字体、样式或嵌入资源也必须在所有端一致。
