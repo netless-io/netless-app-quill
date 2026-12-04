@@ -139,7 +139,7 @@ interface QuillAppOptions {
 
 ## 依赖项
 
-- **@netless/fastboard**: ^0.3.16 (对等依赖)
+- **@netless/window-manager**: >=1.0.12 (对等依赖)
 - **quill**: ^2.0.2
 - **quill-cursors**: ^4.0.3
 - **y-quill**: ^1.0.0

@@ -1,2 +1,6 @@
 export * from './app-quill'
 export { NetlessAppQuill as default } from './app-quill'
+export * from './scene-options'
+export type { AnnotationAdapter, AnnotationRecord, DocumentPoint } from './annotations'
+export type { QuillInputMode } from './DocumentViewport'
+export type { DocumentLayout, ViewportSnapshot } from './viewport'

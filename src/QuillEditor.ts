@@ -1,7 +1,3 @@
-import type IQuillRange from "quill-cursors/dist/quill-cursors/i-range";
-
-import type { RoomState } from "@netless/fastboard";
-
 import * as Y from "yjs";
 
 import Quill, { type QuillOptions } from "quill";
@@ -9,12 +5,21 @@ import QuillCursors from "quill-cursors";
 import { QuillBinding } from "y-quill";
 import { disposableStore } from "@wopjs/disposable";
 
-import { connect, createVector, type AnyDict, type AppContext, type Vector } from "./yjs-binding";
+import { connect, createVector, type AppContext, type Vector } from "./yjs-binding";
 import { add_class, color_to_string, element, next_tick } from "./internal";
 import styles from "./style.scss?inline";
 import { DEFAULT_OPTIONS } from "./const";
+import { scaleQuillOverlays } from "./scaled-overlays";
+import { DocumentViewport } from "./DocumentViewport";
+import { TextAnnotations, type DocumentPoint } from "./annotations";
+import type { QuillAppOptions } from "./app-quill";
 
 export type Storage = AppContext['storage']
+type CursorRefreshState = Pick<ReturnType<AppContext["getDisplayer"]>["state"], "roomMembers">
+type IQuillRange = {
+  index: number;
+  length: number;
+}
 
 Quill.register("modules/cursors", QuillCursors);
 
@@ -38,9 +43,19 @@ export class QuillEditor {
   storage$$: Storage;
   options: QuillOptions;
 
+  readonly ready: Promise<void>;
+  viewport: DocumentViewport;
+  annotations?: TextAnnotations;
+  private destroyed = false;
+
   constructor(readonly context: AppContext) {
     this.isWritable = context.getIsWritable();
-    this.init(context).then(() => {
+    this.ready = this.initialize();
+  }
+
+  private async initialize() {
+      const context = this.context;
+      this.init(context);
       this.vector = createVector(context, this.storage$$);
       this.dispose.add(this.vector.destroy.bind(this.vector));
   
@@ -49,6 +64,7 @@ export class QuillEditor {
       this.dispose.add(connect(this.vector, this.yDoc));
   
       this.$container = add_class(element("div"), "container");
+      this.$container.dataset.quillAppId = context.appId;
       this.$editor = add_class(element("div"), "editor");
       this.$container.appendChild(this.$editor);
   
@@ -84,7 +100,17 @@ export class QuillEditor {
 
         const clipboardData = e.clipboardData || (window as any).clipboardData;
         
-        const html = clipboardData.getData('text/html') || clipboardData.getData('text/plain');
+        const html = clipboardData.getData('text/html');
+        const plain = clipboardData.getData('text/plain');
+        if (!html && plain) {
+          const range = this.editor.getSelection(true);
+          if (range && this.editor.isEnabled()) {
+            this.editor.deleteText(range.index, range.length, 'user');
+            this.editor.insertText(range.index, plain, 'user');
+            this.editor.setSelection(range.index + plain.length, 0);
+          }
+          return;
+        }
 
         if (!html) {
           // 检查是否有图片文件
@@ -99,6 +125,7 @@ export class QuillEditor {
         }
       
         const processedHTML = await this.handleBase64ImagesInHTML(html);
+        if (this.destroyed || !this.editor.isEnabled()) return;
 
         const range = this.editor.getSelection(true);
         if (range) {
@@ -159,7 +186,49 @@ export class QuillEditor {
   
       this.yBinding = new QuillBinding(this.yText, this.editor);
       setup_sync_handlers(this);
-    });
+      const toolbar = this.$container.querySelector<HTMLElement>(".ql-toolbar") || document.createElement("div");
+      if (!toolbar.parentElement) this.$container.prepend(toolbar);
+      this.viewport = new DocumentViewport(context, this.editor, this.$container, toolbar);
+      scaleQuillOverlays(this.editor, this.cursors, () => this.viewport.scale);
+      this.attachAnnotationAdapter();
+  }
+
+  attachAnnotationAdapter() {
+      if (this.annotations || this.destroyed || !this.viewport || !this.context.getView()) return;
+      const adapter = (this.context.getAppOptions() as QuillAppOptions)?.annotationAdapter?.(this.context);
+      if (adapter) {
+        this.annotations = new TextAnnotations(this.yDoc, this.yText, adapter,
+          point => this.nearestTextIndex(point), index => this.documentBounds(index));
+        const tick = window.setInterval(() => {
+          if (!this.destroyed) this.annotations?.reconcile(this.viewport.ownsViewport);
+        }, 150);
+        this.dispose.add(() => clearInterval(tick));
+      }
+  }
+
+  /** Bounds in the fixed document coordinate system, unaffected by scroll/fit. */
+  documentBounds(index: number): DocumentPoint {
+    const bounds = this.editor.getBounds(Math.min(index, this.editor.getLength() - 1));
+    const scale = this.viewport?.scale || 1;
+    return { x: (bounds?.left || 0) / scale, y: (bounds?.top || 0) / scale + this.editor.root.scrollTop };
+  }
+
+  nearestTextIndex(point: DocumentPoint): number {
+    let lo = 0, hi = Math.max(0, this.editor.getLength() - 1);
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >>> 1;
+      if (this.documentBounds(mid).y <= point.y) lo = mid;
+      else hi = mid - 1;
+    }
+    const lineY = this.documentBounds(lo).y;
+    let start = lo;
+    while (start > 0 && Math.abs(this.documentBounds(start - 1).y - lineY) < 1) start--;
+    let best = start, distance = Infinity;
+    for (let i = start; i <= lo; i++) {
+      const d = Math.abs(this.documentBounds(i).x - point.x);
+      if (d < distance) { best = i; distance = d; }
+    }
+    return best;
   }
 
   private async handleBase64ImagesInHTML(html: string): Promise<string> {
@@ -237,6 +306,7 @@ export class QuillEditor {
         
         // 上传图片
         const url = await uploadBase64Image(base64);
+        if (this.destroyed || !this.editor.isEnabled()) return;
         
         // 插入图片到编辑器
         const insertIndex = range.index + index;
@@ -311,6 +381,7 @@ export class QuillEditor {
         
         // 上传图片
         const url = await uploadBase64Image(base64);
+        if (this.destroyed || !this.editor.isEnabled()) return;
         
         // 插入图片到编辑器
         const insertIndex = range.index + index;
@@ -333,25 +404,23 @@ export class QuillEditor {
     this.editor.setSelection(finalIndex, 0);
   }
 
-  async init(context: AppContext){
-    const isCheck = !this.isWritable && !Object.keys(context.getAttributes()).length;
-    if (isCheck) {
-      await context.getRoom()?.setWritable(true);
-    }
-    this.storage$$ = context.createStorage<AnyDict>(`${this.context.appId}-storage`, {});
-    this.cursors$$ = context.createStorage<{ [uid: string]: UserCursor | null }>(`${this.context.appId}-cursors`, {});
-    if (isCheck) {
-      await context.getRoom()?.setWritable(false);
-    }
+  private init(context: AppContext) {
+    // Storage supports read-only initialization. Never change Room permissions.
+    this.storage$$ = context.createStorage(`${context.appId}-storage`, {});
+    this.cursors$$ = context.createStorage<{ [uid: string]: UserCursor | null }>(`${context.appId}-cursors`, {});
   }
 
   destroy() {
-    this.yBinding.destroy();
-    if (this.$container.parentElement) {
-      this.$container.remove();
-      this.cursors$$.destroy();
-      this.storage$$.destroy();
-    }
+    if (this.destroyed) return;
+    this.destroyed = true;
+    this.viewport?.destroy();
+    this.annotations?.destroy();
+    this.dispose();
+    this.yBinding?.destroy();
+    this.yDoc?.destroy();
+    this.$container?.remove();
+    this.cursors$$?.destroy();
+    this.storage$$?.destroy();
   }
 }
 
@@ -367,18 +436,21 @@ function setup_sync_handlers({
   yDoc: doc,
   yText: type,
 }: QuillEditor) {
+  if (!cursors) return;
   const ME = context.getRoom()?.uid || "";
 
-  dispose.add(
-    context.emitter.on("writableChange", () => {
-      context.getIsWritable() ? editor.enable() : editor.disable();
-    })
-  );
 
   // #region Cursors
 
   // const cursors$$ = context.createStorage<{ [uid: string]: UserCursor | null }>("cursors", {});
   const timers = new Map<string, number>();
+  let disposed = false;
+  dispose.add(() => {
+    disposed = true;
+    timers.forEach(timer => clearTimeout(timer));
+    timers.clear();
+    cursors.clearCursors();
+  });
 
   const refreshCursors = () => {
     Object.keys(cursors$$.state).forEach(uid => {
@@ -390,7 +462,7 @@ function setup_sync_handlers({
       if (!member) {
         // setState() will trigger refreshCursors() synchronously, so we must schedule it to next tick.
         if (context.getIsWritable()) {
-          next_tick().then(() => cursors$$.setState({ [uid]: undefined }));
+          next_tick().then(() => { if (!disposed && context.getIsWritable()) cursors$$.setState({ [uid]: undefined }); });
         }
         return update_cursor(cursors, null, uid, doc, type, timers);
       }
@@ -422,7 +494,7 @@ function setup_sync_handlers({
 
   dispose.make(() => {
     const eventName = context.isReplay ? 'onPlayerStateChanged' : 'onRoomStateChanged'
-    const listener = (state: Partial<RoomState>) => {
+    const listener = (state: Partial<CursorRefreshState>) => {
       if (state.roomMembers) refreshCursors();
     }
     context.getDisplayer().callbacks.on(eventName, listener)

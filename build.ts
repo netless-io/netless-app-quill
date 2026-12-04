@@ -4,8 +4,15 @@ import * as rollup from 'rollup'
 import * as esbuild from 'esbuild'
 import * as SASS from 'sass'
 import { babel } from '@rollup/plugin-babel';
-import { version, dependencies } from './package.json'
+import { version, dependencies, peerDependencies } from './package.json'
 import {nodeResolve} from '@rollup/plugin-node-resolve';
+import { hostBoundary, hostPackages, matchesPackage } from './scripts/build-boundary'
+
+const externals = [
+  ...Object.keys(dependencies ?? {}),
+  ...Object.keys(peerDependencies ?? {}),
+  ...hostPackages,
+]
 
 const sass = (): esbuild.Plugin => ({
   name: 'inline-sass',
@@ -42,7 +49,7 @@ fs.rmSync('dist', { recursive: true, force: true })
 
 let bundle = await rollup.rollup({
   input: 'src/index.ts',
-  external: Object.keys(dependencies),
+  external: id => matchesPackage(id, externals),
   plugins: [{
     name: 'esbuild',
     async load(id) {
@@ -54,12 +61,12 @@ let bundle = await rollup.rollup({
         sourcemap: true,
         write: false,
         target: ['es2017'],
-        plugins: [sass()],
+        plugins: [sass(), hostBoundary()],
         define: {
           __VERSION__: JSON.stringify(version)
         },
         legalComments: 'none',
-        external: Object.keys(dependencies)
+        external: externals
       })
       let code: any, map: any
       for (const { path, text } of outputFiles) {
@@ -80,7 +87,8 @@ await bundle.close()
 
 let bundle_iife = await rollup.rollup({
   input: 'src/index.ts',
-  // external: Object.keys(dependencies),
+  // IIFE bundles editor dependencies, but must never bundle the host runtime.
+  external: id => matchesPackage(id, [...Object.keys(peerDependencies ?? {}), ...hostPackages]),
   plugins: [
     {
     name: 'esbuild',
@@ -94,12 +102,12 @@ let bundle_iife = await rollup.rollup({
         write: false,
         minify: true,
         target: ['es2015'],
-        plugins: [sass()],
+        plugins: [sass(), hostBoundary()],
         define: {
           __VERSION__: JSON.stringify(version)
         },
         legalComments: 'none',
-        external: Object.keys(dependencies)
+        external: externals
       })
       let code: any, map: any
       for (const { path, text } of outputFiles) {
@@ -115,6 +123,7 @@ let bundle_iife = await rollup.rollup({
 })
 
 await bundle_iife.write({ file: 'dist/index.global.js', format: 'iife', name: "NetlessAppQuill" })
+await bundle_iife.close()
 
 // await esbuild.build({
 //   entryPoints: ['src/index.ts'],

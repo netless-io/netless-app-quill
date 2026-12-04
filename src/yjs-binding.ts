@@ -1,14 +1,16 @@
 // The bridge between netless app storage and Yjs.
 // For 1.0 implementation see https://github.com/netless-io/y.
 
-import type { NetlessApp } from '@netless/fastboard'
+import type { AppContext as WindowManagerAppContext } from '@netless/window-manager'
 import { disposableStore } from '@wopjs/disposable'
 import { ObservableV2 } from 'lib0/observable'
 
 import * as Y from "yjs";
+import { sessionId } from "./viewport";
 import { uint8ArrayToBase64, base64ToUint8Array } from "uint8array-extras";
 
-export type AppContext = Parameters<NetlessApp['setup']>[0]
+export type AppContext<TAttributes extends {} = any, TMagixEventPayloads = any, TAppOptions = any> =
+  WindowManagerAppContext<TAttributes, TMagixEventPayloads, TAppOptions>
 export type Storage = AppContext['storage']
 export type AnyDict = { [key in PropertyKey]: any }
 
@@ -26,7 +28,7 @@ export class Vector extends ObservableV2<VectorEvents> {
   constructor(readonly context: AppContext, storage: Storage) {
     super()
     this.storage = storage;
-    this.clientId = context.getRoom()?.uid || Math.random().toString(36).slice(2, 8)
+    this.clientId = sessionId()
 
     this.dispose.add(this.storage.addStateChangedListener((diff) => {
       Object.keys(diff).forEach((key) => {
@@ -62,8 +64,8 @@ export class Vector extends ObservableV2<VectorEvents> {
 
   swap(updates: Array<any>) {
     if (!this.context.getIsWritable()) return;
-    this.storage.emptyStorage();
-    let newState: Record<string, any> = {};
+    // Replace only keys we observed. A concurrent peer's new key must survive.
+    let newState: Record<string, any> = Object.fromEntries(Object.keys(this.storage.state).map(key => [key, undefined]));
     for (const update of updates) {
       newState[this.clientId + "@" + this.clock++] = update;
     }
