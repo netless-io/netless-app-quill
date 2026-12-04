@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.1.0
+## 1.0.1
 
 - Each Quill window starts in document editing mode. Its top-right button toggles the input target between the document and its annotation view for the current client.
 - In annotation mode, the active whiteboard tool handles input on the Quill view. `clicker` routes pointer input to the view, and `selector` selects whiteboard objects in that view.
