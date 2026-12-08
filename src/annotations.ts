@@ -53,13 +53,6 @@ export class TextAnnotations {
     if (!canPublish) return;
     for (const note of this.adapter.list()) {
       let anchor = this.anchors.get(note.id);
-      if (!anchor && this.text.length === 0) {
-        // An empty notebook still has a drawable Whiteboard View. Leave new
-        // ink unanchored until a character exists instead of creating a
-        // zero-length range that resolves as deleted and hides the stroke.
-        this.place(note.id, { x: 0, y: 0 }, false);
-        continue;
-      }
       if (!anchor) {
         // Quill has an implicit final newline which need not exist in Y.Text.
         // Resolve both the relative position and its origin from the same
@@ -72,14 +65,11 @@ export class TextAnnotations {
       const hidden = !position || position.deleted;
       const point = position ? this.bounds(position.index) : anchor.origin;
       const offset = { x: point.x - anchor.origin.x, y: point.y - anchor.origin.y };
-      this.place(note.id, offset, hidden);
-    }
-  }
-  private place(id: string, offset: DocumentPoint, hidden: boolean) {
-    const signature = JSON.stringify([offset.x, offset.y, hidden]);
-    if (this.placed.get(id) !== signature) {
-      this.adapter.place(id, offset, hidden);
-      this.placed.set(id, signature);
+      const signature = JSON.stringify([offset.x, offset.y, hidden]);
+      if (this.placed.get(note.id) !== signature) {
+        this.adapter.place(note.id, offset, hidden);
+        this.placed.set(note.id, signature);
+      }
     }
   }
   getPositions() {

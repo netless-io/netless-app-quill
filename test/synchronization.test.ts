@@ -4,6 +4,50 @@ import * as Y from "yjs";
 import { fitScale, viewportCamera, cameraViewport, isViewport, controlPositionKey, controlledViewport } from "../src/viewport";
 import { TextAnnotations, createTextAnchor, resolveTextAnchor } from "../src/annotations";
 import { Vector, connect } from "../src/yjs-binding";
+import { DocumentViewport } from "../src/DocumentViewport";
+
+test("empty text cannot enter annotation through the public input-mode method", () => {
+  let text = "\n";
+  const viewport = Object.assign(Object.create(DocumentViewport.prototype), {
+    context: { getIsWritable: () => true, getView: () => ({}) },
+    editor: { getText: () => text, hasFocus: () => false },
+    mode: "edit", updateTool() {},
+  }) as DocumentViewport;
+  assert.equal(viewport.setInputMode("annotation"), false);
+  assert.equal(viewport.inputMode, "edit");
+  text = " \n\t";
+  assert.equal(viewport.setInputMode("annotation"), false);
+  text = "正文\n";
+  assert.equal(viewport.setInputMode("annotation"), true);
+  assert.equal(viewport.inputMode, "annotation");
+  text = "\n";
+  assert.equal(viewport.setInputMode("edit"), true);
+  assert.equal(viewport.inputMode, "edit");
+});
+
+test("clearing text exits annotation and disables its entry without changing writable permission", () => {
+  let text = "正文\n", enabled = false;
+  const viewport = Object.assign(Object.create(DocumentViewport.prototype), {
+    context: { getIsWritable: () => true, getView: () => ({}), getAppOptions: () => undefined },
+    editor: { getText: () => text, enable: (value: boolean) => { enabled = value; } },
+    mode: "annotation", inputSignature: "",
+    $overlay: { dataset: {}, style: {} },
+    $toggle: { setAttribute() {} }, $scroll: {},
+  }) as DocumentViewport;
+  viewport.updateTool();
+  assert.equal(viewport.inputMode, "annotation");
+  assert.equal(enabled, false);
+  text = "\n"; // Includes remote deletions: updateTool reads the actual editor.
+  viewport.updateTool();
+  assert.equal(viewport.inputMode, "edit");
+  assert.equal(enabled, true);
+  assert.equal(viewport.$toggle.disabled, true);
+  assert.equal(viewport.$overlay.style.pointerEvents, "none");
+  text = "新正文\n";
+  viewport.updateTool();
+  assert.equal(viewport.$toggle.disabled, false);
+  assert.equal(viewport.inputMode, "edit", "typing text must not unexpectedly enter annotation");
+});
 
 test("three aspect ratios preserve the exact document rectangle and camera inverse", () => {
   const viewport = { version: 1 as const, controller: "a", epoch: 1, seq: 2, x: 0, y: 453, width: 1200, height: 800 };
@@ -69,30 +113,6 @@ test("an annotation below a document without a stored final newline does not jum
   assert.equal(calls.length, 1, "unchanged text must not repeatedly move the stroke");
   const origin = doc.getMap<any>("quill-annotation-anchors-v1").get("ink").origin;
   assert.deepEqual(origin, bounds(text.length - 1));
-});
-
-test("ink on an empty notebook stays visible through persistence and anchors when text becomes available", () => {
-  const doc = new Y.Doc(), text = doc.getText("quill"), calls: any[] = [];
-  const adapter = { list: () => [{ id: "empty-page-ink", point: { x: 400, y: 600 } }], place: (...args: any[]) => calls.push(args) };
-  const bounds = () => ({ x: 24, y: 24 });
-  const sync = new TextAnnotations(doc, text, adapter, () => text.length, bounds);
-  sync.reconcile(true);
-  assert.deepEqual(calls.at(-1), ["empty-page-ink", { x: 0, y: 0 }, false]);
-  assert.equal(doc.getMap("quill-annotation-anchors-v1").size, 0,
-    "an empty document cannot provide a character anchor");
-  const restored = new Y.Doc(); Y.applyUpdate(restored, Y.encodeStateAsUpdate(doc));
-  const restoredText = restored.getText("quill");
-  const reloaded = new TextAnnotations(restored, restoredText, adapter, () => restoredText.length, bounds);
-  reloaded.reconcile(true);
-  assert.deepEqual(calls.at(-1), ["empty-page-ink", { x: 0, y: 0 }, false]);
-  restoredText.insert(0, "first text");
-  reloaded.reconcile(true);
-  assert.equal(restored.getMap("quill-annotation-anchors-v1").size, 1);
-  assert.deepEqual(calls.at(-1), ["empty-page-ink", { x: 0, y: 0 }, false]);
-  restoredText.delete(0, restoredText.length);
-  reloaded.reconcile(true);
-  assert.deepEqual(calls.at(-1), ["empty-page-ink", { x: 0, y: 0 }, true],
-    "explicitly deleting text still hides ink that was already attached to it");
 });
 
 test("same room uid uses distinct update streams; compaction preserves concurrent keys", () => {

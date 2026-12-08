@@ -120,6 +120,7 @@ export class DocumentViewport {
     // the active publisher for annotation placement. This is not a user role.
     const textChanged = (_delta: unknown, _old: unknown, source: unknown) => {
       if (source === "user" || source === "api") this.beginInteraction();
+      this.updateTool();
     };
     editor.on("text-change", textChanged);
     this.disposers.push(() => editor.off("text-change", textChanged));
@@ -166,6 +167,7 @@ export class DocumentViewport {
   /** Select this instance's input target independently of the room appliance. */
   setInputMode(mode: QuillInputMode): boolean {
     if (mode === "annotation" && (!this.context.getIsWritable() || !this.context.getView())) return false;
+    if (mode === "annotation" && !this.editor.getText().trim()) return false;
     if (this.mode === mode) return true;
     this.mode = mode;
     if (mode === "annotation" && this.editor.hasFocus()) this.editor.blur();
@@ -176,7 +178,9 @@ export class DocumentViewport {
     const writable = this.context.getIsWritable();
     const hasView = !!this.context.getView();
     const ready = this.annotationReady;
-    const signature = `${writable}:${this.mode}:${ready}:${hasView}`;
+    const hasText = this.editor.getText().trim().length > 0;
+    if (!hasText && this.drawing) this.mode = "edit";
+    const signature = `${writable}:${this.mode}:${ready}:${hasView}:${hasText}`;
     if (signature === this.inputSignature) return;
     this.inputSignature = signature;
     const annotation = hasView && this.drawing;
@@ -185,9 +189,9 @@ export class DocumentViewport {
     this.$overlay.dataset.interactive = String(interactive);
     this.$overlay.style.pointerEvents = interactive ? "auto" : "none";
     this.$toggle.hidden = !hasView;
-    this.$toggle.disabled = !writable || !hasView;
+    this.$toggle.disabled = !writable || !hasView || (!annotation && !hasText);
     this.$toggle.innerHTML = annotation ? DOCUMENT : PENCIL;
-    const title = annotation ? "切换到文档编辑" : "切换到白板批注";
+    const title = annotation ? "切换到文档编辑" : hasText ? "切换到白板批注" : "请先输入正文再切换白板批注";
     const preparing = interactive && !ready;
     this.$toggle.setAttribute("aria-busy", String(preparing));
     this.$overlay.style.cursor = preparing ? "wait" : "";
