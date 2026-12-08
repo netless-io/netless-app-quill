@@ -71,6 +71,30 @@ test("an annotation below a document without a stored final newline does not jum
   assert.deepEqual(origin, bounds(text.length - 1));
 });
 
+test("ink on an empty notebook stays visible through persistence and anchors when text becomes available", () => {
+  const doc = new Y.Doc(), text = doc.getText("quill"), calls: any[] = [];
+  const adapter = { list: () => [{ id: "empty-page-ink", point: { x: 400, y: 600 } }], place: (...args: any[]) => calls.push(args) };
+  const bounds = () => ({ x: 24, y: 24 });
+  const sync = new TextAnnotations(doc, text, adapter, () => text.length, bounds);
+  sync.reconcile(true);
+  assert.deepEqual(calls.at(-1), ["empty-page-ink", { x: 0, y: 0 }, false]);
+  assert.equal(doc.getMap("quill-annotation-anchors-v1").size, 0,
+    "an empty document cannot provide a character anchor");
+  const restored = new Y.Doc(); Y.applyUpdate(restored, Y.encodeStateAsUpdate(doc));
+  const restoredText = restored.getText("quill");
+  const reloaded = new TextAnnotations(restored, restoredText, adapter, () => restoredText.length, bounds);
+  reloaded.reconcile(true);
+  assert.deepEqual(calls.at(-1), ["empty-page-ink", { x: 0, y: 0 }, false]);
+  restoredText.insert(0, "first text");
+  reloaded.reconcile(true);
+  assert.equal(restored.getMap("quill-annotation-anchors-v1").size, 1);
+  assert.deepEqual(calls.at(-1), ["empty-page-ink", { x: 0, y: 0 }, false]);
+  restoredText.delete(0, restoredText.length);
+  reloaded.reconcile(true);
+  assert.deepEqual(calls.at(-1), ["empty-page-ink", { x: 0, y: 0 }, true],
+    "explicitly deleting text still hides ink that was already attached to it");
+});
+
 test("same room uid uses distinct update streams; compaction preserves concurrent keys", () => {
   function storage() {
     const listeners = new Set<any>();
