@@ -53,6 +53,24 @@ test("annotation placement is absolute, owner-only and recovers after reload", (
   assert.deepEqual(calls.at(-1), ["ink", { x: 0, y: 48 }, false]);
 });
 
+test("an annotation below a document without a stored final newline does not jump to the previous character", () => {
+  const doc = new Y.Doc(), text = doc.getText("quill");
+  text.insert(0, "first line\nlast");
+  const calls: any[] = [];
+  // Quill exposes its implicit final newline at text.length. A hit in the
+  // blank area below and to the right of the final line can select that index.
+  const bounds = (index: number) => ({ x: (index - text.toString().lastIndexOf("\n") - 1) * 16, y: 24 });
+  const adapter = { list: () => [{ id: "ink", point: { x: 400, y: 600 } }], place: (...args: any[]) => calls.push(args) };
+  const sync = new TextAnnotations(doc, text, adapter, () => text.length, bounds);
+  sync.reconcile(true);
+  assert.deepEqual(calls.at(-1), ["ink", { x: 0, y: 0 }, false],
+    "the origin must use the same real character as the Yjs relative position");
+  sync.reconcile(true);
+  assert.equal(calls.length, 1, "unchanged text must not repeatedly move the stroke");
+  const origin = doc.getMap<any>("quill-annotation-anchors-v1").get("ink").origin;
+  assert.deepEqual(origin, bounds(text.length - 1));
+});
+
 test("same room uid uses distinct update streams; compaction preserves concurrent keys", () => {
   function storage() {
     const listeners = new Set<any>();
