@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.2 — 2026-12-08
+
+- Keep a newly drawn annotation in place when its text hit resolves to Quill's implicit final newline. The text anchor and its coordinate origin now use the same stored character.
+- Disable the annotation toggle and reject `viewport.setInputMode("annotation")` when `editor.getText().trim()` is empty. Hosts using WindowManager's unified `setEditorMode` command receive a rejected command as well.
+- Automatically return to document editing when local or remote changes clear the text. Typing again enables the annotation toggle without automatically entering annotation mode.
+- Preserve existing stored annotation anchors and geometry; this release does not migrate historical anchor origins or automatically reposition previously displaced ink.
+
 ## 1.0.1
 
 - Each Quill window starts in document editing mode. Its top-right button toggles the input target between the document and its annotation view for the current client.
