@@ -40,7 +40,9 @@ await manager.addApp({
 
 完整的 SDK 初始化、`useMultiViews`、InvisiblePlugin、WindowManager 挂载、Appliance worker 初始化顺序见 `example/src/main.ts`。重新入房还原的实例可能在 Appliance 就绪前完成 setup，宿主此时须在插件就绪后调用实例的 `attachAnnotationAdapter()`；example 已处理该时序。
 
-宿主工具栏通过 `room.setMemberState({ currentApplianceName: "pencil" })` 选择白板教具。右上角按钮为当前客户端的 Quill 实例切换输入模式，默认是文档编辑。宿主在实例的 `ready` 完成后也可调用 `instance.viewport.setInputMode("edit")` 或 `instance.viewport.setInputMode("annotation")`。批注模式需要已有 View 和写权限。
+宿主工具栏通过 `room.setMemberState({ currentApplianceName: "pencil" })` 选择白板教具。右上角按钮为当前客户端的 Quill 实例切换输入模式，默认是文档编辑。宿主在实例的 `ready` 完成后也可调用 `instance.viewport.setInputMode("edit")` 或 `instance.viewport.setInputMode("annotation")`。批注模式需要已有 View、写权限和非空正文（`editor.getText().trim()` 非空）；placeholder 和只有空白字符的正文不满足条件。
+
+正文为空时，Quill 的批注切换按钮禁用，`setInputMode("annotation")` 返回 `false`，经 WindowManager 统一 `dispatchDocsEvent("setEditorMode", { mode: "annotation", target? })` 调用时同样拒绝。批注期间正文被本端或远端删空，当前实例自动回到 `edit`。重新输入正文只恢复按钮可用，不会自动切回批注；返回 `edit` 不要求正文非空。输入模式属于本客户端的实例状态，不改变房间写权限或当前教具。
 
 Quill App 根据输入模式和 AppContext 写权限管理编辑器使能。宿主通过 `setInputMode()` 切换输入目标，并通过房间的写权限 API 控制可写状态。
 
@@ -56,6 +58,8 @@ Quill App 根据输入模式和 AppContext 写权限管理编辑器使能。宿�
 ## 正文编辑后的批注跟随
 
 每一笔/图形的文档位置绑定到最近的 Yjs 字符身份，并记录几何偏移。插入、删除前文、换行、文字格式或图片高度变化后，内部协调出的发布端重新求取该文字的位置，将笔迹按绝对偏移平移，同步到其他端。任意可写端编辑或绘制时都会自动参与这一协调，不需要单独授权。锚点与正文在同一个 Y.Doc 中持久化，其他端或重入端可恢复，不累计平移误差。
+
+新建锚点时，字符相对位置和原点坐标使用同一个有效字符 index，避免命中 Quill 隐含末尾换行时在首次协调后产生整笔横移。已有持久化锚点继续按原记录恢复，本修复不迁移其历史 origin，也不自动复位此前已错位的批注。
 
 批注作为一个图形整体跟随锚点，保留原形状；不会按每个字符扭曲路径或把圈画自动拉伸成新段落的外框。锚定字符被删除时，批注保留数据并隐藏，避免落到无关正文上；重新输入相同文字不会按字符串猜测重新绑定。文本 undo 的重新关联不作保证。若业务需要整段范围标记自动扩展，应另外使用文本范围标记。
 

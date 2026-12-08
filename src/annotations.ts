@@ -18,8 +18,11 @@ export interface TextAnchor {
   end: object;
   origin: DocumentPoint;
 }
+function anchorIndex(text: Y.Text, index: number): number {
+  return Math.max(0, Math.min(index, Math.max(0, text.length - 1)));
+}
 export function createTextAnchor(text: Y.Text, index: number, origin: DocumentPoint): TextAnchor {
-  const start = Math.max(0, Math.min(index, Math.max(0, text.length - 1)));
+  const start = anchorIndex(text, index);
   return {
     start: Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, start, 0)),
     end: Y.relativePositionToJSON(Y.createRelativePositionFromTypeIndex(text, start + 1, -1)),
@@ -51,7 +54,10 @@ export class TextAnnotations {
     for (const note of this.adapter.list()) {
       let anchor = this.anchors.get(note.id);
       if (!anchor) {
-        const index = this.hitTest(note.point);
+        // Quill has an implicit final newline which need not exist in Y.Text.
+        // Resolve both the relative position and its origin from the same
+        // stored character, or the first reconciliation moves the whole note.
+        const index = anchorIndex(this.text, this.hitTest(note.point));
         anchor = createTextAnchor(this.text, index, this.bounds(index));
         this.anchors.set(note.id, anchor);
       }
